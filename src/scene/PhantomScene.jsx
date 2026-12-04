@@ -1,8 +1,14 @@
 import { useEffect, useRef } from 'react';
-
 import * as THREE from 'three/webgpu';
-
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  color,
+  float,
+  normalWorld,
+  positionWorld,
+  cameraPosition,
+} from 'three/tsl';
 
 export default function PhantomScene() {
   const containerRef = useRef(null);
@@ -13,10 +19,73 @@ export default function PhantomScene() {
     let renderer;
     let controls;
     let disposed = false;
+    let model;
+    let timer;
 
     const scene = new THREE.Scene();
 
     scene.background = new THREE.Color(0x061310);
+
+    // Temporary environment for testing glass transmission
+
+    // Forest floor
+    const floorGeometry = new THREE.PlaneGeometry(30, 30);
+
+    const floorMaterial = new THREE.MeshStandardMaterial({
+      color: 0x142b25,
+      roughness: 0.9,
+    });
+
+    const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.76;
+
+    scene.add(floor);
+
+    // Temporary refraction test objects
+    const sphereGeometry = new THREE.SphereGeometry(0.7, 48, 48);
+
+    const sphereMaterials = [
+      new THREE.MeshBasicMaterial({ color: 0xff3355 }),
+      new THREE.MeshBasicMaterial({ color: 0x33ff99 }),
+      new THREE.MeshBasicMaterial({ color: 0x3388ff }),
+    ];
+
+    const spherePositions = [
+      [-2.5, 1.5, -2],
+      [0, 1.5, -2],
+      [2.5, 1.5, -2],
+    ];
+
+    spherePositions.forEach((position, index) => {
+      const sphere = new THREE.Mesh(sphereGeometry, sphereMaterials[index]);
+
+      sphere.position.set(...position);
+      scene.add(sphere);
+    });
+
+    // Vertical objects behind the Phantom
+    const testObjects = [
+      { x: -2.5, z: -2.5, color: 0x167c70 },
+      { x: 2.5, z: -3, color: 0x244d91 },
+      { x: 0, z: -4, color: 0x579b83 },
+    ];
+
+    testObjects.forEach((item) => {
+      const geometry = new THREE.BoxGeometry(0.35, 4, 0.35);
+
+      const material = new THREE.MeshStandardMaterial({
+        color: item.color,
+        roughness: 0.8,
+      });
+
+      const object = new THREE.Mesh(geometry, material);
+
+      object.position.set(item.x, 0, item.z);
+
+      scene.add(object);
+    });
 
     const camera = new THREE.PerspectiveCamera(
       45,
@@ -38,20 +107,6 @@ export default function PhantomScene() {
     keyLight.position.set(3, 5, 4);
     scene.add(keyLight);
 
-    // Temporary object
-    const geometry = new THREE.IcosahedronGeometry(1, 2);
-
-    const material = new THREE.MeshStandardMaterial({
-      color: 0x28aeb5,
-      roughness: 0.3,
-      metalness: 0.2,
-      wireframe: true,
-    });
-
-    const phantom = new THREE.Mesh(geometry, material);
-
-    scene.add(phantom);
-
     async function initialise() {
       try {
         renderer = new THREE.WebGPURenderer({
@@ -64,6 +119,81 @@ export default function PhantomScene() {
         renderer.setSize(container.clientWidth, container.clientHeight);
 
         await renderer.init();
+
+        console.log('Renderer backend:', renderer.backend);
+        console.log('Renderer:', renderer);
+
+        const loader = new OBJLoader();
+
+        try {
+          model = await loader.loadAsync('/models/dude.obj');
+
+          if (disposed) {
+            model.traverse((child) => {
+              if (child.isMesh) {
+                child.geometry.dispose();
+              }
+            });
+            return;
+          }
+
+          const phantomMaterial = new THREE.MeshPhysicalNodeMaterial({
+            color: 0x8acbc0,
+            metalness: 0,
+            roughness: 0.4,
+            transmission: 1.0,
+            thickness: 3.0,
+            ior: 1.5,
+            side: THREE.DoubleSide,
+          });
+
+          // Calculate the direction from the surface towards the camera.
+          const viewDirection = cameraPosition.sub(positionWorld).normalize();
+
+          // Calculate the Fresnel effect.
+          const fresnel = float(1.0)
+            .sub(normalWorld.dot(viewDirection).saturate())
+            .pow(2.0);
+
+          // Add cyan-blue emission around the silhouette.
+          phantomMaterial.emissiveNode = color(0x00dfff).mul(fresnel).mul(2.0);
+
+          model.traverse((child) => {
+            if (child.isMesh) {
+              child.material = phantomMaterial;
+              console.log('Geometry indexed:', child.geometry.index !== null);
+              console.log(
+                'Vertex count:',
+                child.geometry.attributes.position.count,
+              );
+              console.log(
+                'Normal count:',
+                child.geometry.attributes.normal?.count,
+              );
+            }
+          });
+
+          // Measure the model.
+          const bounds = new THREE.Box3().setFromObject(model);
+          const size = bounds.getSize(new THREE.Vector3());
+          const center = bounds.getCenter(new THREE.Vector3());
+
+          // Scale it to approximately 3.5 scene units tall.
+          const scale = 3.5 / size.y;
+          model.scale.setScalar(scale);
+
+          // Recalculate bounds after scaling and centre the model.
+          bounds.setFromObject(model);
+          bounds.getCenter(center);
+          model.position.sub(center);
+
+          scene.add(model);
+
+          console.log('Phantom model loaded!');
+          console.log('Original dimensions:', size);
+        } catch (error) {
+          console.error('Could not load Phantom model:', error);
+        }
 
         if (disposed) {
           renderer.dispose();
@@ -79,16 +209,13 @@ export default function PhantomScene() {
 
         controls.target.set(0, 0, 0);
 
-        const clock = new THREE.Clock();
+        timer = new THREE.Timer();
+        timer.connect(document);
 
         renderer.setAnimationLoop(() => {
-          const time = clock.getElapsedTime();
-
-          phantom.rotation.y = time * 0.4;
-          phantom.rotation.x = Math.sin(time) * 0.1;
+          timer.update();
 
           controls.update();
-
           renderer.render(scene, camera);
         });
       } catch (error) {
@@ -120,11 +247,21 @@ export default function PhantomScene() {
       renderer?.setAnimationLoop(null);
       renderer?.dispose();
 
-      geometry.dispose();
-      material.dispose();
-
       if (renderer?.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
+      }
+
+      if (model) {
+        model.traverse((child) => {
+          if (child.isMesh) {
+            child.geometry.dispose();
+            child.material.dispose();
+          }
+        });
+      }
+
+      if (timer) {
+        timer.dispose();
       }
     };
   }, []);
