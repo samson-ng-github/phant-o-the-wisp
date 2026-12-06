@@ -8,6 +8,11 @@ import {
   normalWorld,
   positionWorld,
   cameraPosition,
+  mix,
+  positionLocal,
+  time,
+  mx_fractal_noise_float,
+  vec3,
 } from 'three/tsl';
 
 export default function PhantomScene() {
@@ -26,6 +31,39 @@ export default function PhantomScene() {
 
     scene.background = new THREE.Color(0x061310);
 
+    // const textureLoader = new THREE.TextureLoader();
+
+    // textureLoader.load('/textures/graveyard.png', (texture) => {
+    //   texture.mapping = THREE.EquirectangularReflectionMapping;
+    //   scene.background = texture;
+    // });
+
+    // Enclosing striped background sphere
+    const backgroundGeometry = new THREE.SphereGeometry(100, 64, 64);
+
+    const backgroundMaterial = new THREE.MeshBasicNodeMaterial({
+      side: THREE.BackSide,
+    });
+
+    const stripePattern = positionLocal.x
+      .add(positionLocal.y)
+      .add(time.mul(50))
+      .mul(0.1)
+      .sin()
+      .step(0.0);
+
+    backgroundMaterial.colorNode = stripePattern.mix(
+      color(0x000000),
+      color(0xffffff),
+    );
+
+    const backgroundSphere = new THREE.Mesh(
+      backgroundGeometry,
+      backgroundMaterial,
+    );
+
+    scene.add(backgroundSphere);
+
     // Temporary environment for testing glass transmission
 
     // Forest floor
@@ -41,7 +79,7 @@ export default function PhantomScene() {
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -1.76;
 
-    scene.add(floor);
+    // scene.add(floor);
 
     // Temporary refraction test objects
     const sphereGeometry = new THREE.SphereGeometry(0.7, 48, 48);
@@ -62,7 +100,7 @@ export default function PhantomScene() {
       const sphere = new THREE.Mesh(sphereGeometry, sphereMaterials[index]);
 
       sphere.position.set(...position);
-      scene.add(sphere);
+      //   scene.add(sphere);
     });
 
     // Vertical objects behind the Phantom
@@ -84,17 +122,17 @@ export default function PhantomScene() {
 
       object.position.set(item.x, 0, item.z);
 
-      scene.add(object);
+      //   scene.add(object);
     });
 
     const camera = new THREE.PerspectiveCamera(
-      45,
-      container.clientWidth / container.clientHeight,
+      50,
+      window.innerWidth / window.innerHeight,
       0.1,
-      100,
+      200,
     );
 
-    camera.position.set(0, 2, 6);
+    camera.position.set(0, 2, 8);
 
     // Ambient light
     const ambientLight = new THREE.HemisphereLight(0x9deaff, 0x071510, 2);
@@ -140,12 +178,36 @@ export default function PhantomScene() {
           const phantomMaterial = new THREE.MeshPhysicalNodeMaterial({
             color: 0x8acbc0,
             metalness: 0,
-            roughness: 0.4,
+            roughness: 0.5,
             transmission: 1.0,
             thickness: 3.0,
             ior: 1.5,
             side: THREE.DoubleSide,
           });
+
+          const opacity = float(0.5).add(time.sin().mul(0.5));
+          phantomMaterial.opacityNode = opacity;
+          phantomMaterial.transparent = true;
+
+          const black = color(0x000000);
+          const white = color(0xffffff);
+
+          // Rotate the stripe pattern
+          const angle = time.mul(-0.5);
+
+          const rotatedX = positionLocal.x
+            .mul(angle.cos())
+            .sub(positionLocal.z.mul(angle.sin()));
+
+          // Move the pattern upwards
+          const stripePattern = positionLocal.y
+            .add(positionLocal.x)
+            .add(time.mul(5.0))
+            .mul(0.25)
+            .sin()
+            .step(0.0);
+
+          phantomMaterial.colorNode = mix(black, white, stripePattern);
 
           // Calculate the direction from the surface towards the camera.
           const viewDirection = cameraPosition.sub(positionWorld).normalize();
@@ -155,7 +217,7 @@ export default function PhantomScene() {
             .sub(normalWorld.dot(viewDirection).saturate())
             .pow(2.0);
 
-          // Add cyan-blue emission around the silhouette.
+          // Add black-blue emission around the silhouette.
           phantomMaterial.emissiveNode = color(0x00dfff).mul(fresnel).mul(2.0);
 
           model.traverse((child) => {
