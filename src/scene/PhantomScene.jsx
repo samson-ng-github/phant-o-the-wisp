@@ -11,9 +11,8 @@ import {
   mix,
   positionLocal,
   time,
-  mx_fractal_noise_float,
-  vec3,
 } from 'three/tsl';
+import { Wisp } from './Wisp.jsx';
 
 export default function PhantomScene() {
   const containerRef = useRef(null);
@@ -30,13 +29,6 @@ export default function PhantomScene() {
     const scene = new THREE.Scene();
 
     scene.background = new THREE.Color(0x061310);
-
-    // const textureLoader = new THREE.TextureLoader();
-
-    // textureLoader.load('/textures/graveyard.png', (texture) => {
-    //   texture.mapping = THREE.EquirectangularReflectionMapping;
-    //   scene.background = texture;
-    // });
 
     // Enclosing striped background sphere
     const backgroundGeometry = new THREE.SphereGeometry(100, 64, 64);
@@ -64,66 +56,9 @@ export default function PhantomScene() {
 
     scene.add(backgroundSphere);
 
-    // Temporary environment for testing glass transmission
-
-    // Forest floor
-    const floorGeometry = new THREE.PlaneGeometry(30, 30);
-
-    const floorMaterial = new THREE.MeshStandardMaterial({
-      color: 0x142b25,
-      roughness: 0.9,
-    });
-
-    const floor = new THREE.Mesh(floorGeometry, floorMaterial);
-
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -1.76;
-
-    // scene.add(floor);
-
-    // Temporary refraction test objects
-    const sphereGeometry = new THREE.SphereGeometry(0.7, 48, 48);
-
-    const sphereMaterials = [
-      new THREE.MeshBasicMaterial({ color: 0xff3355 }),
-      new THREE.MeshBasicMaterial({ color: 0x33ff99 }),
-      new THREE.MeshBasicMaterial({ color: 0x3388ff }),
-    ];
-
-    const spherePositions = [
-      [-2.5, 1.5, -2],
-      [0, 1.5, -2],
-      [2.5, 1.5, -2],
-    ];
-
-    spherePositions.forEach((position, index) => {
-      const sphere = new THREE.Mesh(sphereGeometry, sphereMaterials[index]);
-
-      sphere.position.set(...position);
-      //   scene.add(sphere);
-    });
-
-    // Vertical objects behind the Phantom
-    const testObjects = [
-      { x: -2.5, z: -2.5, color: 0x167c70 },
-      { x: 2.5, z: -3, color: 0x244d91 },
-      { x: 0, z: -4, color: 0x579b83 },
-    ];
-
-    testObjects.forEach((item) => {
-      const geometry = new THREE.BoxGeometry(0.35, 4, 0.35);
-
-      const material = new THREE.MeshStandardMaterial({
-        color: item.color,
-        roughness: 0.8,
-      });
-
-      const object = new THREE.Mesh(geometry, material);
-
-      object.position.set(item.x, 0, item.z);
-
-      //   scene.add(object);
-    });
+    const wisp = Wisp();
+    wisp.position.set(-1, 1.4, 0);
+    scene.add(wisp);
 
     const camera = new THREE.PerspectiveCamera(
       50,
