@@ -82,6 +82,7 @@ export function Wisp(animationOffset = 0) {
   // Load wisp texture
   const textureLoader = new THREE.TextureLoader();
   const wispTexture = textureLoader.load('/textures/wisp.png');
+  material.userData.wispTexture = wispTexture;
 
   // Apply Matcap texture to the wisp surface
   const matcap = getMatcapNode(wispTexture);
