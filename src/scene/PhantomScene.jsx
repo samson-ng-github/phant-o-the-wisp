@@ -56,9 +56,31 @@ export default function PhantomScene() {
 
     scene.add(backgroundSphere);
 
-    const wisp = Wisp();
-    wisp.position.set(-1, 1.4, 0);
+    const wisps = [
+      {
+        position: [-0.8, 1.6, 0],
+        scale: 1.0,
+      },
+      {
+        position: [2., 0, 0],
+        scale: 0.8,
+      },
+      {
+        position: [-0.2, -1.2, 0.8],
+        scale: 0.9,
+      },
+    ];
+
+  wisps.forEach(({ position, scale }) => {
+    const randomOffset = Math.random() * 10;
+
+    const wisp = Wisp(randomOffset);
+
+    wisp.position.set(...position);
+    wisp.scale.multiplyScalar(scale);
+
     scene.add(wisp);
+  });
 
     const camera = new THREE.PerspectiveCamera(
       50,
